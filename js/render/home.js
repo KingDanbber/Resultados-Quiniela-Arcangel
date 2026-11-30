@@ -174,6 +174,8 @@ QA.render.home = async function () {
 
   el.innerHTML =
     greetingBlock() +
+    '<div id="home-playoff-widget" style="display:none"></div>' +
+    '<div id="home-advanced-widget" style="display:none"></div>' +
     heroes +
     '<div id="home-last-jornadas">' +
     '<p class="skel-msg" style="padding:8px 0">Cargando últimas jornadas…</p></div>' +
@@ -325,6 +327,170 @@ if (QA.render.bindEquiposHome) QA.render.bindEquiposHome(el);
     }
   })();
 
+
+
+  
+  // Widget de fase actual + equipos que ya avanzaron
+  (async function loadPlayoffWidget() {
+    var box = el.querySelector("#home-playoff-widget");
+    var advBox = el.querySelector("#home-advanced-widget");
+    if (!box) return;
+    try {
+      // Traer scoreboard de los últimos 10 días para capturar todas las series de la fase
+      var allEvents = [];
+      var typeName = "";
+      var now = new Date();
+      for (var d = 0; d < 10; d++) {
+        var dt = new Date(now);
+        dt.setDate(dt.getDate() - d);
+        var ds = dt.getFullYear() + ("0"+(dt.getMonth()+1)).slice(-2) + ("0"+dt.getDate()).slice(-2);
+        try {
+          var res = await fetch("https://site.api.espn.com/apis/site/v2/sports/soccer/mex.1/scoreboard?dates=" + ds, {
+            headers: { Accept: "application/json" }
+          });
+          if (!res.ok) continue;
+          var data = await res.json();
+          if (!typeName && data.leagues && data.leagues[0] && data.leagues[0].season && data.leagues[0].season.type) {
+            typeName = data.leagues[0].season.type.name || "";
+          }
+          (data.events || []).forEach(function (ev) {
+            // Evitar duplicados por id
+            if (!allEvents.some(function (x) { return x.id === ev.id; })) allEvents.push(ev);
+          });
+        } catch (_) {}
+      }
+      if (!typeName) { box.style.display = "none"; if (advBox) advBox.style.display = "none"; return; }
+      var phaseMap = {
+        "Apertura - Quarterfinals": { label: "Cuartos de Final", next: "Semifinal al momento", key: "cuartos" },
+        "Apertura - Semifinals": { label: "Semifinales", next: "Final al momento", key: "semis" },
+        "Apertura - Final": { label: "Final", next: null, key: "final" },
+        "Clausura - Quarterfinals": { label: "Cuartos de Final", next: "Semifinal al momento", key: "cuartos" },
+        "Clausura - Semifinals": { label: "Semifinales", next: "Final al momento", key: "semis" },
+        "Clausura - Final": { label: "Final", next: null, key: "final" }
+      };
+      var phase = phaseMap[typeName];
+      if (!phase) { box.style.display = "none"; if (advBox) advBox.style.display = "none"; return; }
+
+      // Filtrar solo eventos que pertenecen a la fase actual (por título de serie)
+      var events = allEvents.filter(function (ev) {
+        var series = (ev.competitions && ev.competitions[0] && ev.competitions[0].series) || {};
+        var title = (series.title || "").toLowerCase();
+        var phaseKey = (typeName || "").toLowerCase();
+        // Coincide si el título de la serie contiene "quarterfinal", "semifinal", "final" según la fase
+        if (phaseKey.indexOf("quarter") >= 0) return title.indexOf("quarter") >= 0;
+        if (phaseKey.indexOf("semi") >= 0) return title.indexOf("semi") >= 0;
+        if (phaseKey.indexOf("final") >= 0 && phaseKey.indexOf("semi") < 0 && phaseKey.indexOf("quarter") < 0) {
+          return title.indexOf("final") >= 0 && title.indexOf("semi") < 0 && title.indexOf("quarter") < 0;
+        }
+        return false;
+      });
+      var teams = {};
+      var advanced = {};
+
+      events.forEach(function (ev) {
+        var comp = (ev.competitions && ev.competitions[0]) || {};
+        var series = comp.series || {};
+        var comps = comp.competitors || [];
+        comps.forEach(function (c) {
+          var t = c.team || {};
+          var name = t.displayName || t.shortDisplayName || "";
+          if (!name) return;
+          var logo = (t.logos && t.logos[0] && t.logos[0].href) || (QA.data && QA.data.teamLogo ? QA.data.teamLogo(name) : "");
+          if (!teams[name]) teams[name] = { name: name, logo: logo };
+          // Si la serie ya terminó, detectar ganador
+          if (series.completed) {
+            var scs = series.competitors || [];
+            var sc = scs.find(function (x) { return x.id === t.id || x.uid === t.uid; });
+            var isWinner = false;
+            if (sc && sc.winner) {
+              isWinner = true;
+            } else if (sc && sc.aggregateScore != null) {
+              // Respaldo: el de mayor aggregateScore gana
+              var maxAgg = Math.max.apply(null, scs.map(function (x) { return Number(x.aggregateScore) || 0; }));
+              if (Number(sc.aggregateScore) === maxAgg && maxAgg > 0) {
+                // Solo si es el único con ese máximo
+                var same = scs.filter(function (x) { return Number(x.aggregateScore) === maxAgg; });
+                if (same.length === 1) isWinner = true;
+              }
+            }
+            if (isWinner) {
+              advanced[name] = { name: name, logo: logo };
+            }
+          }
+        });
+      });
+
+      var list = Object.keys(teams).map(function (k) { return teams[k]; });
+      var advList = Object.keys(advanced).map(function (k) { return advanced[k]; });
+
+      function makeChips(arr) {
+        return arr.map(function (t) {
+          var logoHtml = t.logo
+            ? '<img src="' + t.logo + '" alt="" onerror="this.style.display=\'none\'">'
+            : '<span class="pw-ini">' + t.name.slice(0, 2).toUpperCase() + "</span>";
+          return '<div class="pw-team">' + logoHtml + '<span>' + t.name + "</span></div>";
+        }).join("");
+      }
+
+      if (list.length) {
+        box.innerHTML =
+          '<div class="playoff-widget">' +
+          '<div class="pw-label">' + phase.label + " · Liga MX</div>" +
+          '<div class="pw-teams">' + makeChips(list) + "</div></div>";
+        box.style.display = "block";
+      } else {
+        box.style.display = "none";
+      }
+
+      if (advBox && phase.next && advList.length) {
+        advBox.innerHTML =
+          '<div class="playoff-widget advanced">' +
+          '<div class="pw-label">' + phase.next + " · Liga MX</div>" +
+          '<div class="pw-teams">' + makeChips(advList) + "</div></div>";
+        advBox.style.display = "block";
+      } else if (advBox) {
+        advBox.style.display = "none";
+      }
+
+      // Modal de ganadores cuando toda la fase terminó
+      var allDone = events.length > 0 && events.every(function (ev) {
+        var st = ev.status && ev.status.type && ev.status.type.name;
+        return st === "STATUS_FULL_TIME";
+      });
+      var modalKey = "qa_playoff_modal_" + phase.key + "_" + (new Date().getFullYear());
+      if (allDone && !localStorage.getItem(modalKey)) {
+        showPlayoffWinnersModal(phase.label, list);
+        localStorage.setItem(modalKey, "1");
+      }
+    } catch (err) {
+      console.warn("playoff widget", err);
+      box.style.display = "none";
+      if (advBox) advBox.style.display = "none";
+    }
+  })();
+
+  function showPlayoffWinnersModal(phaseLabel, teams) {
+    var existing = document.getElementById("playoff-winners-modal");
+    if (existing) existing.remove();
+    var chips = teams.map(function (t) {
+      var logo = t.logo ? '<img src="' + t.logo + '" alt="">' : "";
+      return '<div class="pwm-team">' + logo + "<span>" + t.name + "</span></div>";
+    }).join("");
+    var modal = document.createElement("div");
+    modal.id = "playoff-winners-modal";
+    modal.className = "pwm-backdrop";
+    modal.innerHTML =
+      '<div class="pwm-card">' +
+      '<div class="pwm-kicker">Fase finalizada</div>' +
+      '<h3 class="pwm-title">' + phaseLabel + "</h3>" +
+      '<p class="pwm-sub">Equipos que avanzan / pasan</p>' +
+      '<div class="pwm-teams">' + chips + "</div>" +
+      '<button type="button" class="pwm-close" id="pwm-close">Cerrar</button>' +
+      "</div>";
+    document.body.appendChild(modal);
+    document.getElementById("pwm-close").onclick = function () { modal.remove(); };
+    modal.onclick = function (e) { if (e.target === modal) modal.remove(); };
+  }
 
 
   el.querySelectorAll(".home-hero-card").forEach(function (hero) {
