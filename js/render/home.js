@@ -458,8 +458,9 @@ if (QA.render.bindEquiposHome) QA.render.bindEquiposHome(el);
         return st === "STATUS_FULL_TIME";
       });
       var modalKey = "qa_playoff_modal_" + phase.key + "_" + (new Date().getFullYear());
-      if (allDone && !localStorage.getItem(modalKey)) {
-        showPlayoffWinnersModal(phase.label, list);
+      if (allDone && advList.length && !localStorage.getItem(modalKey)) {
+        var nextLabel = phase.next ? phase.next.replace(" al momento", "") : "siguiente fase";
+        showPlayoffWinnersModal(nextLabel, advList);
         localStorage.setItem(modalKey, "1");
       }
     } catch (err) {
@@ -481,9 +482,9 @@ if (QA.render.bindEquiposHome) QA.render.bindEquiposHome(el);
     modal.className = "pwm-backdrop";
     modal.innerHTML =
       '<div class="pwm-card">' +
-      '<div class="pwm-kicker">Fase finalizada</div>' +
+      '<div class="pwm-kicker">Avanzan a</div>' +
       '<h3 class="pwm-title">' + phaseLabel + "</h3>" +
-      '<p class="pwm-sub">Equipos que avanzan / pasan</p>' +
+      '<p class="pwm-sub">Equipos clasificados</p>' +
       '<div class="pwm-teams">' + chips + "</div>" +
       '<button type="button" class="pwm-close" id="pwm-close">Cerrar</button>' +
       "</div>";
