@@ -643,6 +643,14 @@ QA.data.TEAM_LOGO_MAP = {
   juventus: "img/juventus.png", juve: "img/juventus.png",
   milan: "img/milan.png", "ac milan": "img/milan.png", "a.c. milan": "img/milan.png",
 
+  // Premier League / Europa (Jornada 19 Semifinal)
+  arsenal: "img/arsenal.png",
+  chelsea: "img/chelsea.png",
+  liverpool: "img/liverpool.png",
+  tottenham: "img/tottenham.png", "tottenham hotspur": "img/tottenham.png", spurs: "img/tottenham.png",
+  "real madrid": "img/real-madrid.png", "real madrid cf": "img/real-madrid.png",
+  "real betis": "img/real-betis.png", "real betis balompie": "img/real-betis.png", betis: "img/real-betis.png",
+
   // Selecciones · Fecha FIFA / Mundial (carpeta img/mundial2026)
   espana: "img/mundial2026/espana.png", spain: "img/mundial2026/espana.png",
   chequia: "img/mundial2026/republica-checa.png",
@@ -731,10 +739,12 @@ QA.data.teamLogo = function (name) {
   for (var k in map) {
     if (key.indexOf(k) !== -1 || k.indexOf(key) !== -1) return map[k];
   }
-  // Fallback automatico: img/mundial2026/{slug}.png
-  // (si el PNG no existe, el <img onerror> muestra iniciales)
+  // Fallback: primero img/{slug}.png (clubes), luego img/mundial2026/{slug}.png
   var slug = QA.data.teamSlug(name);
-  if (slug) return "img/mundial2026/" + slug + ".png";
+  if (slug) {
+    // Preferir img/ para clubes europeos y nacionales
+    return "img/" + slug + ".png";
+  }
   return null;
 };
 
