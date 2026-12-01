@@ -1,5 +1,5 @@
 /* Quiniela Arcángel · Service Worker + Web Push */
-const CACHE = "qa-arcangel-v23";
+const CACHE = "qa-arcangel-v23.1";
 const PRECACHE = [
   "./",
   "./index.html",
