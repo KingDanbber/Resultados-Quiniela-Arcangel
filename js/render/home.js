@@ -371,18 +371,24 @@ if (QA.render.bindEquiposHome) QA.render.bindEquiposHome(el);
       var phase = phaseMap[typeName];
       if (!phase) { box.style.display = "none"; if (advBox) advBox.style.display = "none"; return; }
 
-      // Filtrar solo eventos que pertenecen a la fase actual (por título de serie)
+      // Filtrar eventos de la fase actual; si aún no hay series de la fase nueva,
+      // usar los ganadores de la fase anterior como equipos actuales
+      var phaseKey = (typeName || "").toLowerCase();
       var events = allEvents.filter(function (ev) {
         var series = (ev.competitions && ev.competitions[0] && ev.competitions[0].series) || {};
         var title = (series.title || "").toLowerCase();
-        var phaseKey = (typeName || "").toLowerCase();
-        // Coincide si el título de la serie contiene "quarterfinal", "semifinal", "final" según la fase
         if (phaseKey.indexOf("quarter") >= 0) return title.indexOf("quarter") >= 0;
-        if (phaseKey.indexOf("semi") >= 0) return title.indexOf("semi") >= 0;
-        if (phaseKey.indexOf("final") >= 0 && phaseKey.indexOf("semi") < 0 && phaseKey.indexOf("quarter") < 0) {
-          return title.indexOf("final") >= 0 && title.indexOf("semi") < 0 && title.indexOf("quarter") < 0;
+        if (phaseKey.indexOf("semi") >= 0) return title.indexOf("semi") >= 0 || title.indexOf("quarter") >= 0;
+        if (phaseKey.indexOf("final") >= 0 && phaseKey.indexOf("semi") < 0) {
+          return title.indexOf("final") >= 0 || title.indexOf("semi") >= 0;
         }
         return false;
+      });
+
+      // Si estamos en Semifinales y no hay series de semi aún, los equipos actuales son los que avanzaron de Cuartos
+      var isTransitionToSemi = phaseKey.indexOf("semi") >= 0 && !events.some(function (ev) {
+        var t = ((ev.competitions && ev.competitions[0] && ev.competitions[0].series && ev.competitions[0].series.title) || "").toLowerCase();
+        return t.indexOf("semi") >= 0;
       });
       var teams = {};
       var advanced = {};
@@ -422,6 +428,12 @@ if (QA.render.bindEquiposHome) QA.render.bindEquiposHome(el);
 
       var list = Object.keys(teams).map(function (k) { return teams[k]; });
       var advList = Object.keys(advanced).map(function (k) { return advanced[k]; });
+
+      // En transición a Semifinales: los equipos de la fase actual son los que avanzaron de Cuartos
+      if (isTransitionToSemi && advList.length) {
+        list = advList.slice();
+        advList = []; // aún no hay finalistas
+      }
 
       function makeChips(arr) {
         return arr.map(function (t) {
