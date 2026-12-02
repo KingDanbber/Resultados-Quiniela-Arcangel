@@ -26,6 +26,14 @@ QA.theme = (function () {
       sw2: "#f97316",
       seasonal: true,
     },
+    {
+      id: "navidad",
+      name: "Navideño",
+      desc: "Azul hielo · Dorado",
+      sw1: "#07090d",
+      sw2: "#7dd3fc",
+      seasonal: true,
+    },
   ];
 
   /** Temporadas recurrentes cada año (mes 1–12, día 1–31) */
@@ -41,6 +49,18 @@ QA.theme = (function () {
       endDay: 31,
       message:
         "Tema Halloween activo durante octubre. Si prefieres tu tema de siempre, puedes cambiarlo cuando quieras en el botón de Temas.",
+    },
+    {
+      id: "navidad-dic",
+      themeId: "navidad",
+      name: "Navideño",
+      label: "diciembre",
+      startMonth: 12,
+      startDay: 1,
+      endMonth: 12,
+      endDay: 31,
+      message:
+        "Tema Navideño activo durante diciembre. Si prefieres tu tema de siempre, puedes cambiarlo cuando quieras en el botón de Temas.",
     },
   ];
 
@@ -198,7 +218,7 @@ QA.theme = (function () {
     el.className = "season-notice-overlay";
     el.innerHTML =
       '<div class="season-notice" role="dialog" aria-label="Tema de temporada">' +
-      '<div class="season-notice-icon">🎃</div>' +
+      '<div class="season-notice-icon">' + (season.themeId === "navidad" ? "🎄" : "🎃") + "</div>" +
       "<h3>Tema " +
       escapeHtml(season.name) +
       "</h3>" +
@@ -213,7 +233,12 @@ QA.theme = (function () {
       escapeHtml(prevName) +
       "</button>" +
       "</div>" +
-      '<p class="season-notice-hint">También puedes cambiarlo cuando quieras en el botón de Temas</p>' +
+      '<div class="season-notice-hint-box">' +
+      '<p class="season-notice-hint">Puedes cambiar el tema cuando quieras tocando este botón en la parte superior:</p>' +
+      '<div class="season-theme-btn-preview">' +
+      '<span class="season-theme-btn-icon">' + (window.QA && QA.icons && QA.icons.palette ? QA.icons.palette : "") + "</span>" +
+      '<span>Temas</span>' +
+      "</div></div>" +
       "</div>";
 
     document.body.appendChild(el);
