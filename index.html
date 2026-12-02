@@ -4,21 +4,28 @@
   <script>
     (function () {
       try {
-        var ok = ["dark","light","oro","midnight","estadio","carbon","ligamx","neon","contraste","halloween"];
+        var ok = ["dark","light","oro","midnight","estadio","carbon","ligamx","neon","contraste","halloween","navidad"];
         var t = localStorage.getItem("qa_theme") || "dark";
         if (ok.indexOf(t) === -1) t = "dark";
-        // Auto Halloween en octubre si no hay override manual de temporada
+        // Auto temas de temporada
         try {
           var now = new Date();
-          var isOct = now.getMonth() === 9;
-          var manual = localStorage.getItem("qa_season_manual_halloween-oct") === "1";
-          if (isOct && !manual && t !== "contraste") {
+          var m = now.getMonth() + 1; // 1-12
+          if (m === 10 && localStorage.getItem("qa_season_manual_halloween-oct") !== "1" && t !== "contraste") {
             if (t !== "halloween") {
               localStorage.setItem("qa_theme_before_season", t === "halloween" ? "dark" : t);
               localStorage.setItem("qa_theme_season_tag", "halloween-oct");
             }
             t = "halloween";
             localStorage.setItem("qa_theme", "halloween");
+          }
+          if (m === 12 && localStorage.getItem("qa_season_manual_navidad-dic") !== "1" && t !== "contraste") {
+            if (t !== "navidad") {
+              localStorage.setItem("qa_theme_before_season", t === "navidad" ? "dark" : t);
+              localStorage.setItem("qa_theme_season_tag", "navidad-dic");
+            }
+            t = "navidad";
+            localStorage.setItem("qa_theme", "navidad");
           }
         } catch (e) {}
         document.documentElement.setAttribute("data-theme", t);
@@ -141,7 +148,6 @@
   <script src="js/reglas.js"></script>
   <script src="js/share.js"></script>
   <script src="js/theme.js"></script>
-  <script src="js/music-player.js"></script>
   <script src="js/app.js"></script>
   <script src="js/pwa.js"></script>
 
