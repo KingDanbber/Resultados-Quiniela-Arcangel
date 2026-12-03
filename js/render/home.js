@@ -403,18 +403,22 @@ if (QA.render.bindEquiposHome) QA.render.bindEquiposHome(el);
           if (!name) return;
           var logo = (t.logos && t.logos[0] && t.logos[0].href) || (QA.data && QA.data.teamLogo ? QA.data.teamLogo(name) : "");
           if (!teams[name]) teams[name] = { name: name, logo: logo };
-          // Si la serie ya terminó, detectar ganador
-          if (series.completed) {
+          // Solo marcar como "avanzó" si la serie es de la FASE ACTUAL y ya terminó
+          var seriesTitle = (series.title || "").toLowerCase();
+          var isCurrentPhaseSeries = false;
+          if (phaseKey.indexOf("quarter") >= 0) isCurrentPhaseSeries = seriesTitle.indexOf("quarter") >= 0;
+          else if (phaseKey.indexOf("semi") >= 0) isCurrentPhaseSeries = seriesTitle.indexOf("semi") >= 0;
+          else if (phaseKey.indexOf("final") >= 0 && phaseKey.indexOf("semi") < 0) isCurrentPhaseSeries = seriesTitle.indexOf("final") >= 0 && seriesTitle.indexOf("semi") < 0;
+
+          if (series.completed && isCurrentPhaseSeries) {
             var scs = series.competitors || [];
             var sc = scs.find(function (x) { return x.id === t.id || x.uid === t.uid; });
             var isWinner = false;
             if (sc && sc.winner) {
               isWinner = true;
             } else if (sc && sc.aggregateScore != null) {
-              // Respaldo: el de mayor aggregateScore gana
               var maxAgg = Math.max.apply(null, scs.map(function (x) { return Number(x.aggregateScore) || 0; }));
               if (Number(sc.aggregateScore) === maxAgg && maxAgg > 0) {
-                // Solo si es el único con ese máximo
                 var same = scs.filter(function (x) { return Number(x.aggregateScore) === maxAgg; });
                 if (same.length === 1) isWinner = true;
               }
@@ -429,10 +433,56 @@ if (QA.render.bindEquiposHome) QA.render.bindEquiposHome(el);
       var list = Object.keys(teams).map(function (k) { return teams[k]; });
       var advList = Object.keys(advanced).map(function (k) { return advanced[k]; });
 
-      // En transición a Semifinales: los equipos de la fase actual son los que avanzaron de Cuartos
-      if (isTransitionToSemi && advList.length) {
-        list = advList.slice();
-        advList = []; // aún no hay finalistas
+      // Cuando la fase es Semifinales, el widget principal muestra los que avanzaron de Cuartos
+      if (phaseKey.indexOf("semi") >= 0) {
+        // Equipos que están actualmente en series de Semifinal (pueden no estar todos aún)
+        var semiTeams = {};
+        events.forEach(function (ev) {
+          var series = (ev.competitions && ev.competitions[0] && ev.competitions[0].series) || {};
+          var title = (series.title || "").toLowerCase();
+          if (title.indexOf("semi") >= 0) {
+            var comps = (ev.competitions[0].competitors) || [];
+            comps.forEach(function (c) {
+              var n = (c.team && (c.team.displayName || c.team.shortDisplayName)) || "";
+              if (n) semiTeams[n] = true;
+            });
+          }
+        });
+
+        // Los clasificados a Semifinal son los ganadores de series de Cuartos
+        var quarterWinners = {};
+        events.forEach(function (ev) {
+          var series = (ev.competitions && ev.competitions[0] && ev.competitions[0].series) || {};
+          var title = (series.title || "").toLowerCase();
+          if (title.indexOf("quarter") >= 0 && series.completed) {
+            var scs = series.competitors || [];
+            var maxAgg = Math.max.apply(null, scs.map(function (x) { return Number(x.aggregateScore) || 0; }));
+            scs.forEach(function (sc) {
+              var isW = sc.winner || (maxAgg > 0 && Number(sc.aggregateScore) === maxAgg && scs.filter(function (x) { return Number(x.aggregateScore) === maxAgg; }).length === 1);
+              if (isW) {
+                // Buscar nombre del equipo
+                var comps = (ev.competitions[0].competitors) || [];
+                comps.forEach(function (c) {
+                  if (c.team && (c.team.id === sc.id || c.team.uid === sc.uid)) {
+                    var n = c.team.displayName || c.team.shortDisplayName || "";
+                    if (n) quarterWinners[n] = true;
+                  }
+                });
+              }
+            });
+          }
+        });
+
+        // Widget principal: unión de ganadores de Cuartos + equipos ya en series de Semi
+        var current = {};
+        Object.keys(quarterWinners).forEach(function (n) { current[n] = true; });
+        Object.keys(semiTeams).forEach(function (n) { current[n] = true; });
+        if (Object.keys(current).length) {
+          list = list.filter(function (t) { return current[t.name]; });
+        }
+
+        // "Final al momento": solo quienes ya avanzaron de una serie de Semifinal
+        advList = advList.filter(function (t) { return semiTeams[t.name]; });
       }
 
       function makeChips(arr) {
