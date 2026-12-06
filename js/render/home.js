@@ -334,7 +334,8 @@ if (QA.render.bindEquiposHome) QA.render.bindEquiposHome(el);
   (async function loadPlayoffWidget() {
     var box = el.querySelector("#home-playoff-widget");
     var advBox = el.querySelector("#home-advanced-widget");
-    if (!box) return;
+    if (!box) { console.warn("playoff: no box"); return; }
+    console.log("playoff widget loading...");
     try {
       // Traer scoreboard de los últimos 10 días para capturar todas las series de la fase
       var allEvents = [];
@@ -357,9 +358,10 @@ if (QA.render.bindEquiposHome) QA.render.bindEquiposHome(el);
             // Evitar duplicados por id
             if (!allEvents.some(function (x) { return x.id === ev.id; })) allEvents.push(ev);
           });
-        } catch (_) {}
+        } catch (e) { console.warn("playoff fetch day", ds, e.message); }
       }
-      if (!typeName) { box.style.display = "none"; if (advBox) advBox.style.display = "none"; return; }
+      console.log("playoff typeName:", typeName, "events:", allEvents.length);
+      if (!typeName) { console.warn("playoff: no typeName"); box.style.display = "none"; if (advBox) advBox.style.display = "none"; return; }
       var phaseMap = {
         "Apertura - Quarterfinals": { label: "Cuartos de Final", next: "Semifinal al momento", key: "cuartos" },
         "Apertura - Semifinals": { label: "Semifinales", next: "Final al momento", key: "semis" },
@@ -369,7 +371,8 @@ if (QA.render.bindEquiposHome) QA.render.bindEquiposHome(el);
         "Clausura - Final": { label: "Final", next: null, key: "final" }
       };
       var phase = phaseMap[typeName];
-      if (!phase) { box.style.display = "none"; if (advBox) advBox.style.display = "none"; return; }
+      console.log("playoff phase:", phase);
+      if (!phase) { console.warn("playoff: phase not in map"); box.style.display = "none"; if (advBox) advBox.style.display = "none"; return; }
 
       // Filtrar eventos de la fase actual; si aún no hay series de la fase nueva,
       // usar los ganadores de la fase anterior como equipos actuales
@@ -433,39 +436,32 @@ if (QA.render.bindEquiposHome) QA.render.bindEquiposHome(el);
       var list = Object.keys(teams).map(function (k) { return teams[k]; });
       var advList = Object.keys(advanced).map(function (k) { return advanced[k]; });
 
-      // Cuando la fase es Semifinales, el widget principal muestra los que avanzaron de Cuartos
+      // Cuando la fase es Semifinales
       if (phaseKey.indexOf("semi") >= 0) {
-        // Equipos que están actualmente en series de Semifinal (pueden no estar todos aún)
         var semiTeams = {};
+        var quarterWinners = {};
+
         events.forEach(function (ev) {
-          var series = (ev.competitions && ev.competitions[0] && ev.competitions[0].series) || {};
+          var comp = (ev.competitions && ev.competitions[0]) || {};
+          var series = comp.series || {};
           var title = (series.title || "").toLowerCase();
+          var comps = comp.competitors || [];
+
           if (title.indexOf("semi") >= 0) {
-            var comps = (ev.competitions[0].competitors) || [];
             comps.forEach(function (c) {
               var n = (c.team && (c.team.displayName || c.team.shortDisplayName)) || "";
-              if (n) semiTeams[n] = true;
+              if (n) semiTeams[n] = { name: n, logo: (c.team.logos && c.team.logos[0] && c.team.logos[0].href) || "" };
             });
           }
-        });
 
-        // Los clasificados a Semifinal son los ganadores de series de Cuartos
-        var quarterWinners = {};
-        events.forEach(function (ev) {
-          var series = (ev.competitions && ev.competitions[0] && ev.competitions[0].series) || {};
-          var title = (series.title || "").toLowerCase();
           if (title.indexOf("quarter") >= 0 && series.completed) {
             var scs = series.competitors || [];
-            var maxAgg = Math.max.apply(null, scs.map(function (x) { return Number(x.aggregateScore) || 0; }));
             scs.forEach(function (sc) {
-              var isW = sc.winner || (maxAgg > 0 && Number(sc.aggregateScore) === maxAgg && scs.filter(function (x) { return Number(x.aggregateScore) === maxAgg; }).length === 1);
-              if (isW) {
-                // Buscar nombre del equipo
-                var comps = (ev.competitions[0].competitors) || [];
+              if (sc.winner) {
                 comps.forEach(function (c) {
                   if (c.team && (c.team.id === sc.id || c.team.uid === sc.uid)) {
                     var n = c.team.displayName || c.team.shortDisplayName || "";
-                    if (n) quarterWinners[n] = true;
+                    if (n) quarterWinners[n] = { name: n, logo: (c.team.logos && c.team.logos[0] && c.team.logos[0].href) || "" };
                   }
                 });
               }
@@ -473,15 +469,13 @@ if (QA.render.bindEquiposHome) QA.render.bindEquiposHome(el);
           }
         });
 
-        // Widget principal: unión de ganadores de Cuartos + equipos ya en series de Semi
-        var current = {};
-        Object.keys(quarterWinners).forEach(function (n) { current[n] = true; });
-        Object.keys(semiTeams).forEach(function (n) { current[n] = true; });
-        if (Object.keys(current).length) {
-          list = list.filter(function (t) { return current[t.name]; });
-        }
+        // Widget principal: los 4 clasificados (ganadores de Cuartos o equipos en series de Semi)
+        var currentMap = {};
+        Object.keys(quarterWinners).forEach(function (n) { currentMap[n] = quarterWinners[n]; });
+        Object.keys(semiTeams).forEach(function (n) { if (!currentMap[n]) currentMap[n] = semiTeams[n]; });
+        list = Object.keys(currentMap).map(function (n) { return currentMap[n]; });
 
-        // "Final al momento": solo quienes ya avanzaron de una serie de Semifinal
+        // Final al momento: solo ganadores de series de Semifinal ya completadas
         advList = advList.filter(function (t) { return semiTeams[t.name]; });
       }
 
@@ -494,6 +488,7 @@ if (QA.render.bindEquiposHome) QA.render.bindEquiposHome(el);
         }).join("");
       }
 
+      console.log("playoff list:", list.length, "adv:", advList.length);
       if (list.length) {
         box.innerHTML =
           '<div class="playoff-widget">' +
@@ -526,9 +521,8 @@ if (QA.render.bindEquiposHome) QA.render.bindEquiposHome(el);
         localStorage.setItem(modalKey, "1");
       }
     } catch (err) {
-      console.warn("playoff widget", err);
-      box.style.display = "none";
-      if (advBox) advBox.style.display = "none";
+      console.warn("playoff widget error:", err);
+      // No ocultar si ya se había mostrado algo
     }
   })();
 
